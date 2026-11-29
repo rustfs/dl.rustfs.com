@@ -41,5 +41,5 @@ export async function getReleases(repo: string) {
     repo,
   });
 
-  return releasesResponse.data;
+  return releasesResponse.data.filter((release) => !release.draft);
 }

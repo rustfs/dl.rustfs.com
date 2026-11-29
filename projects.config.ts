@@ -27,6 +27,7 @@ export const projects: Project[] = [
     repo: "console",
     title: "Console",
     description: "RustFS Console, use it to conveniently manage your file system, account permissions, and system status.",
+    cdnReleasePrefix: "console",
     links: [
       { label: "Source", url: "https://github.com/rustfs/console", icon: GithubIcon },
       { label: "Latest Version", url: "https://dl.rustfs.com/artifacts/console/rustfs-console-latest.zip", icon: PaperclipIcon },

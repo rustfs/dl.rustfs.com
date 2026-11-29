@@ -3,7 +3,7 @@ main = "worker/index.ts"
 compatibility_date = "2026-07-01"
 
 routes = [
-  { pattern = "dl.rustfs.com/artifacts/*", zone_name = "rustfs.com" }
+  { pattern = "r2-origin.rustfs.com", custom_domain = true }
 ]
 
 [[r2_buckets]]

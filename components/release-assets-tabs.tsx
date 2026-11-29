@@ -8,31 +8,32 @@ import { Button } from "@/components/ui/button";
 import { cn, formatBytes } from "@/lib/utils";
 import type { Release, ReleaseAsset } from "@/types";
 
-const CDN_BASE = "https://dl.rustfs.com/artifacts";
-
 type TabId = "binary" | "deb" | "rpm" | "all";
 
-function AssetRow({
-  cdnReleasePrefix,
-  cdnReleaseIncludeTag,
-  release,
-  asset,
-}: {
-  cdnReleasePrefix?: string;
-  cdnReleaseIncludeTag?: boolean;
-  release: Release;
-  asset: ReleaseAsset;
-}) {
-  const cdnReleasePathParts =
-    cdnReleaseIncludeTag === false
-      ? [cdnReleasePrefix]
-      : [cdnReleasePrefix ?? "", release.tag_name];
+const NON_BINARY_EXTENSION_PATTERN =
+  /\.(deb|rpm|json|sig|asc|pem|sha256|sha256sum|sha512|sha512sum|md5|txt|sbom)$/i;
+const METADATA_FILENAME_PATTERN = /^(sha256sums|sha512sums|checksums)$/i;
+
+function isBinaryAsset(asset: ReleaseAsset) {
+  return (
+    !NON_BINARY_EXTENSION_PATTERN.test(asset.name) &&
+    !METADATA_FILENAME_PATTERN.test(asset.name)
+  );
+}
+
+function AssetRow({ asset }: { asset: ReleaseAsset }) {
+  const cdnUrl = asset.cdn_url ?? null;
+  const githubUrl =
+    asset.browser_download_url && asset.browser_download_url !== cdnUrl
+      ? asset.browser_download_url
+      : null;
+  const primaryUrl = cdnUrl ?? githubUrl ?? asset.browser_download_url;
 
   return (
     <div className="flex flex-col gap-3 py-3 md:flex-row md:items-center md:justify-between">
       <div className="flex flex-wrap items-center gap-3">
         <a
-          href={asset.cdn_url ?? asset.browser_download_url}
+          href={primaryUrl}
           target="_blank"
           rel="noreferrer"
           className="flex items-center gap-2 font-mono text-sm text-foreground hover:underline"
@@ -48,29 +49,31 @@ function AssetRow({
         </Badge>
       </div>
       <div className="flex flex-wrap gap-2">
-        {asset.cdn_url ? (
+        {cdnUrl && !githubUrl ? (
           <Button asChild size="sm" variant="outline" className="gap-2">
-            <a href={asset.cdn_url}>
+            <a href={cdnUrl}>
               <Download className="h-4 w-4" />
               Download
             </a>
           </Button>
         ) : (
           <>
-            <Button asChild size="sm" variant="outline" className="gap-2">
-              <a
-                href={`${CDN_BASE}/${[...cdnReleasePathParts, asset.name].join("/")}`}
-              >
-                <Download className="h-4 w-4" />
-                CDN
-              </a>
-            </Button>
-            <Button asChild size="sm" variant="outline" className="gap-2">
-              <a href={asset.browser_download_url}>
-                <Download className="h-4 w-4" />
-                GitHub
-              </a>
-            </Button>
+            {cdnUrl ? (
+              <Button asChild size="sm" variant="outline" className="gap-2">
+                <a href={cdnUrl}>
+                  <Download className="h-4 w-4" />
+                  CDN
+                </a>
+              </Button>
+            ) : null}
+            {githubUrl ? (
+              <Button asChild size="sm" variant="outline" className="gap-2">
+                <a href={githubUrl}>
+                  <Download className="h-4 w-4" />
+                  GitHub
+                </a>
+              </Button>
+            ) : null}
           </>
         )}
       </div>
@@ -79,8 +82,6 @@ function AssetRow({
 }
 
 export default function ReleaseAssetsTabs({
-  cdnReleasePrefix,
-  cdnReleaseIncludeTag,
   release,
 }: {
   cdnReleasePrefix?: string;
@@ -88,9 +89,7 @@ export default function ReleaseAssetsTabs({
   release: Release;
 }) {
   const tabs = useMemo(() => {
-    const binaryAssets = release.assets.filter(
-      (asset) => !/\.(deb|rpm)$/i.test(asset.name)
-    );
+    const binaryAssets = release.assets.filter(isBinaryAsset);
     const debAssets = release.assets.filter((asset) => /\.deb$/i.test(asset.name));
     const rpmAssets = release.assets.filter((asset) => /\.rpm$/i.test(asset.name));
 
@@ -157,13 +156,7 @@ export default function ReleaseAssetsTabs({
 
       <div className="divide-y divide-border/60">
         {activeTab.assets.map((asset, index) => (
-          <AssetRow
-            key={`${asset.name}-${index}`}
-            cdnReleasePrefix={cdnReleasePrefix}
-            cdnReleaseIncludeTag={cdnReleaseIncludeTag}
-            release={release}
-            asset={asset}
-          />
+          <AssetRow key={`${asset.name}-${index}`} asset={asset} />
         ))}
       </div>
     </div>

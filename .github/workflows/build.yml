@@ -2,7 +2,10 @@ name: Refresh releases
 
 on:
   schedule:
-    - cron: "17 * * * *"
+    # Run once daily at 02:17 UTC (10:17 Asia/Shanghai)
+    - cron: "17 2 * * *"
+  repository_dispatch:
+    types: [release-updated]
   workflow_dispatch:
     inputs:
       force_deploy:
@@ -12,7 +15,7 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: refresh-releases
@@ -36,17 +39,17 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Fetch current release versions
+      - name: Fetch current releases and verify R2 CDN assets
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: pnpm run sync:releases
+        run: pnpm run sync:releases -- --force --write-fallback
       - name: Write candidate release manifest
         run: pnpm run report:releases -- --write "$RUNNER_TEMP/candidate-release-versions.json"
-      - name: Check deployed release versions
+      - name: Check for meaningful release or CDN asset changes
         id: release-changes
         env:
-          DEPLOYED_MANIFEST_URL: https://dl.rustfs.com/release-versions.json
+          DEPLOYED_MANIFEST_URL: https://r2-origin.rustfs.com/release-versions.json
           FORCE_DEPLOY: ${{ inputs.force_deploy || false }}
         shell: bash
         run: |
@@ -55,16 +58,35 @@ jobs:
           candidate="$RUNNER_TEMP/candidate-release-versions.json"
           deployed="$RUNNER_TEMP/deployed-release-versions.json"
 
+          # Compare meaningful release/asset structure against committed fallback snapshots
+          # (ignoring volatile fields like download_count and reactions).
+          snapshot_changed="false"
+          for repo in rustfs console cli; do
+            old_json="$RUNNER_TEMP/old-${repo}.json"
+            new_json="$RUNNER_TEMP/new-${repo}.json"
+            if git show "HEAD:fallback/releases/${repo}.json" > "$old_json" 2>/dev/null; then
+              jq '[.[] | {tag_name, name, published_at, prerelease, assets: [.assets[] | {name, size, browser_download_url, cdn_url}]}]' "$old_json" > "$old_json.norm"
+              jq '[.[] | {tag_name, name, published_at, prerelease, assets: [.assets[] | {name, size, browser_download_url, cdn_url}]}]' "fallback/releases/${repo}.json" > "$new_json.norm"
+              if ! diff -q "$old_json.norm" "$new_json.norm" > /dev/null; then
+                echo "Detected meaningful release/CDN changes for ${repo}."
+                snapshot_changed="true"
+              fi
+            else
+              snapshot_changed="true"
+            fi
+          done
+          echo "snapshot_changed=${snapshot_changed}" >> "$GITHUB_OUTPUT"
+
           if [[ "$FORCE_DEPLOY" == "true" ]]; then
             echo "A Cloudflare deployment was requested manually."
-            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "deploy_needed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           if ! curl --fail --silent --show-error --location \
             "$DEPLOYED_MANIFEST_URL" --output "$deployed"; then
             echo "No deployed release manifest found; a deployment is required."
-            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "deploy_needed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -74,14 +96,38 @@ jobs:
               | from_entries;
             versions == ($candidate[0] | versions)
           ' "$deployed" > /dev/null; then
-            echo "Release versions are already current."
-            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Deployed release versions match candidate."
+            echo "deploy_needed=${snapshot_changed}" >> "$GITHUB_OUTPUT"
           else
-            echo "Upstream release versions changed."
-            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Upstream release versions changed compared to deployed site."
+            echo "deploy_needed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Commit updated fallback release snapshots
+        id: snapshot-commit
+        if: steps.release-changes.outputs.snapshot_changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if git diff --quiet -- fallback/releases/; then
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fallback/releases/
+          git commit -m "chore(releases): sync latest release snapshots"
+
+          if git push origin HEAD:main; then
+            echo "Pushed refreshed fallback snapshots to main."
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Could not push refreshed snapshots to main; falling back to deploy hook."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Trigger Cloudflare deployment
-        if: steps.release-changes.outputs.changed == 'true'
+        if: steps.snapshot-commit.outputs.pushed != 'true' && (steps.release-changes.outputs.deploy_needed == 'true' || inputs.force_deploy == true)
         env:
           CLOUDFLARE_DEPLOY_HOOK_URL: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK_URL }}
         shell: bash

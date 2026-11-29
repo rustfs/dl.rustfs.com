@@ -7,12 +7,18 @@ type R2HttpMetadata = {
   cacheExpiry?: Date;
 };
 
+type R2Range =
+  | { offset: number; length?: number }
+  | { offset?: number; length: number }
+  | { suffix: number };
+
 type R2Object = {
   size: number;
   etag: string;
   uploaded: Date;
   httpEtag?: string;
   httpMetadata?: R2HttpMetadata;
+  range?: R2Range;
   writeHttpMetadata?: (headers: Headers) => void;
 };
 
@@ -20,9 +26,13 @@ type R2ObjectBody = R2Object & {
   body: ReadableStream;
 };
 
+type R2GetOptions = {
+  range?: R2Range | Headers;
+};
+
 type R2BucketBinding = {
   head: (key: string) => Promise<R2Object | null>;
-  get: (key: string) => Promise<R2ObjectBody | null>;
+  get: (key: string, options?: R2GetOptions) => Promise<R2ObjectBody | null>;
 };
 
 type Env = {
@@ -39,7 +49,49 @@ function objectKeyFromRequest(url: URL) {
   }
 }
 
-function metadataHeaders(object: R2Object) {
+function defaultCacheControl(key: string) {
+  if (/(^|[/-])latest(\.|$)/i.test(key)) {
+    return 'public, max-age=300, must-revalidate';
+  }
+  return 'public, max-age=31536000, immutable';
+}
+
+function resolveByteRange(
+  range: R2Range | undefined,
+  totalSize: number
+): { start: number; end: number; length: number } | null {
+  if (!range || totalSize <= 0) {
+    return null;
+  }
+
+  if ('suffix' in range && typeof range.suffix === 'number') {
+    const length = Math.min(range.suffix, totalSize);
+    if (length <= 0) {
+      return null;
+    }
+    const start = totalSize - length;
+    return { start, end: totalSize - 1, length };
+  }
+
+  const start = 'offset' in range && typeof range.offset === 'number' ? range.offset : 0;
+  if (start < 0 || start >= totalSize) {
+    return null;
+  }
+
+  const maxLength = totalSize - start;
+  const length =
+    'length' in range && typeof range.length === 'number'
+      ? Math.min(range.length, maxLength)
+      : maxLength;
+
+  if (length <= 0) {
+    return null;
+  }
+
+  return { start, end: start + length - 1, length };
+}
+
+function metadataHeaders(object: R2Object, key: string, partialRange?: { start: number; end: number; length: number } | null) {
   const headers = new Headers();
 
   if (object.writeHttpMetadata) {
@@ -56,10 +108,17 @@ function metadataHeaders(object: R2Object) {
   }
 
   headers.set('etag', object.httpEtag ?? object.etag);
-  headers.set('content-length', object.size.toString());
+  headers.set('accept-ranges', 'bytes');
+
+  if (partialRange) {
+    headers.set('content-range', `bytes ${partialRange.start}-${partialRange.end}/${object.size}`);
+    headers.set('content-length', partialRange.length.toString());
+  } else {
+    headers.set('content-length', object.size.toString());
+  }
 
   if (!headers.has('cache-control')) {
-    headers.set('cache-control', 'public, max-age=31536000, immutable');
+    headers.set('cache-control', defaultCacheControl(key));
   }
 
   return headers;
@@ -106,18 +165,27 @@ const worker = {
       }
 
       return new Response(null, {
-        headers: metadataHeaders(object),
+        headers: metadataHeaders(object, key),
       });
     }
 
-    const object = await bucket.get(key);
+    const hasRangeHeader = request.headers.has('range');
+    const object = await bucket.get(
+      key,
+      hasRangeHeader ? { range: request.headers } : undefined
+    );
 
     if (!object) {
       return notFound();
     }
 
+    const partialRange = hasRangeHeader
+      ? resolveByteRange(object.range, object.size)
+      : null;
+
     return new Response(object.body, {
-      headers: metadataHeaders(object),
+      status: partialRange ? 206 : 200,
+      headers: metadataHeaders(object, key, partialRange),
     });
   },
 };

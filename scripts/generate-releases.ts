@@ -4,11 +4,16 @@ import {
   isRecoverableReleaseFetchError,
 } from '@/lib/github';
 import {
+  committedReleaseFallbackPath,
   dataReleasesPath,
   loadFallbackReleases,
 } from '@/lib/release-fallback';
-import { fetchExistingR2Packages } from '@/lib/r2-packages';
+import {
+  fetchExistingR2Packages,
+  resolveVerifiedCdnAssets,
+} from '@/lib/r2-packages';
 import { projects } from '@/projects.config';
+import type { Release } from '@/types';
 import fs from 'fs/promises';
 import path from 'path';
 import { pathToFileURL } from 'url';
@@ -18,10 +23,31 @@ const isErrnoException = (error: unknown): error is NodeJS.ErrnoException =>
 
 const RELEASE_CACHE_TTL_MS = 60 * 60 * 1000;
 
-async function writeReleases(repo: string, releases: unknown) {
-  const releasesPath = dataReleasesPath(repo);
-  await fs.mkdir(path.dirname(releasesPath), { recursive: true });
-  await fs.writeFile(releasesPath, JSON.stringify(releases, null, 2), 'utf8');
+type FetchReleasesOptions = {
+  force?: boolean;
+  writeFallback?: boolean;
+};
+
+function parseCliOptions(args: string[]): FetchReleasesOptions {
+  return {
+    force: args.includes('--force') || process.env.FORCE_SYNC_RELEASES === 'true',
+    writeFallback:
+      args.includes('--write-fallback') ||
+      process.env.WRITE_RELEASE_FALLBACK === 'true',
+  };
+}
+
+async function writeJsonFile(filePath: string, data: unknown) {
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.writeFile(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+}
+
+async function writeReleases(repo: string, releases: Release[]) {
+  await writeJsonFile(dataReleasesPath(repo), releases);
+}
+
+async function writeFallbackSnapshot(repo: string, releases: Release[]) {
+  await writeJsonFile(committedReleaseFallbackPath(repo), releases);
 }
 
 async function applyFallback(repo: string, error: unknown) {
@@ -31,11 +57,12 @@ async function applyFallback(repo: string, error: unknown) {
     return false;
   }
 
+  const publishedReleases = fallback.releases.filter((release) => !release.draft);
   const rateLimited = isRecoverableReleaseFetchError(error);
   console.warn(
     [
       `⚠️  Using last-known release data for ${repo} from ${fallback.source}`,
-      `(${fallback.releases.length} release(s)).`,
+      `(${publishedReleases.length} release(s)).`,
       rateLimited
         ? 'GitHub API returned a rate-limit/403 response.'
         : 'GitHub release fetch failed.',
@@ -46,14 +73,18 @@ async function applyFallback(repo: string, error: unknown) {
   );
 
   if (fallback.source !== path.relative(process.cwd(), dataReleasesPath(repo))) {
-    await writeReleases(repo, fallback.releases);
+    await writeReleases(repo, publishedReleases);
   }
 
   return true;
 }
 
-export async function fetchReleases() {
+export async function fetchReleases(options: FetchReleasesOptions = {}) {
   const org = 'rustfs';
+  const force = Boolean(options.force || process.env.FORCE_SYNC_RELEASES === 'true');
+  const writeFallback = Boolean(
+    options.writeFallback || process.env.WRITE_RELEASE_FALLBACK === 'true'
+  );
   const failures: { repo: string; error: unknown }[] = [];
   let fallbackCount = 0;
 
@@ -74,15 +105,17 @@ export async function fetchReleases() {
 
       const releasesPath = dataReleasesPath(project.repo);
 
-      try {
-        const stats = await fs.stat(releasesPath);
-        if (Date.now() - stats.mtime.getTime() < RELEASE_CACHE_TTL_MS) {
-          console.log(`⏭ Skipping ${project.repo} as the data was updated less than an hour ago`);
-          continue;
-        }
-      } catch (error) {
-        if (!isErrnoException(error) || error.code !== 'ENOENT') {
-          console.error(`file check failed for ${releasesPath}:`, error);
+      if (!force) {
+        try {
+          const stats = await fs.stat(releasesPath);
+          if (Date.now() - stats.mtime.getTime() < RELEASE_CACHE_TTL_MS) {
+            console.log(`⏭ Skipping ${project.repo} as the data was updated less than an hour ago`);
+            continue;
+          }
+        } catch (error) {
+          if (!isErrnoException(error) || error.code !== 'ENOENT') {
+            console.error(`file check failed for ${releasesPath}:`, error);
+          }
         }
       }
 
@@ -91,19 +124,28 @@ export async function fetchReleases() {
           throw Object.assign(new Error('API rate limit exceeded'), { status: 403 });
         }
 
-        const releases = await getReleases(project.repo);
+        const releases = (await getReleases(project.repo)) as Release[];
 
         if (project.r2PackagesBase) {
           for (const release of releases) {
             const r2Assets = await fetchExistingR2Packages(release.tag_name);
+            const existingNames = new Set(release.assets.map((asset) => asset.name));
 
-            if (r2Assets.length > 0) {
-              release.assets.push(...r2Assets);
+            for (const r2Asset of r2Assets) {
+              if (!existingNames.has(r2Asset.name)) {
+                release.assets.push(r2Asset);
+                existingNames.add(r2Asset.name);
+              }
             }
           }
         }
 
+        await resolveVerifiedCdnAssets(project, releases);
+
         await writeReleases(project.repo, releases);
+        if (writeFallback) {
+          await writeFallbackSnapshot(project.repo, releases);
+        }
         console.log(`✅ Successfully saved releases data for ${project.repo}`);
       } catch (error) {
         const recovered = await applyFallback(project.repo, error);
@@ -136,7 +178,7 @@ export async function fetchReleases() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  fetchReleases().catch(() => {
+  fetchReleases(parseCliOptions(process.argv.slice(2))).catch(() => {
     process.exit(1);
   });
 }
