@@ -1,6 +1,7 @@
 import { getReleases } from '@/lib/github';
 import { fetchExistingR2Packages } from '@/lib/r2-packages';
 import { projects } from '@/projects.config';
+import type { Release } from '@/types';
 import fs from 'fs/promises';
 import path from 'path';
 import { pathToFileURL } from 'url';
@@ -39,14 +40,22 @@ export async function fetchReleases() {
       }
 
       try {
-        const releases = await getReleases(project.repo);
+        const releases = (await getReleases(project.repo)) as Release[];
 
         if (project.r2PackagesBase) {
           for (const release of releases) {
             const r2Assets = await fetchExistingR2Packages(release.tag_name);
 
-            if (r2Assets.length > 0) {
-              release.assets.push(...r2Assets);
+            // The GitHub release already ships the same-named packages; attach
+            // the verified CDN URL instead of adding a duplicate asset row.
+            for (const r2Asset of r2Assets) {
+              const existing = release.assets.find((asset) => asset.name === r2Asset.name);
+
+              if (existing) {
+                existing.cdn_url = existing.cdn_url ?? r2Asset.cdn_url;
+              } else {
+                release.assets.push(r2Asset);
+              }
             }
           }
         }
