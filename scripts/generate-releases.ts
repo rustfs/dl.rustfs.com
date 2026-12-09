@@ -135,6 +135,18 @@ export async function fetchReleases(options: FetchReleasesOptions = {}) {
               if (!existingNames.has(r2Asset.name)) {
                 release.assets.push(r2Asset);
                 existingNames.add(r2Asset.name);
+                continue;
+              }
+
+              // The GitHub release ships the same-named package; attach the
+              // verified CDN URL so resolveVerifiedCdnAssets keeps it (it
+              // only probes the flat cdnReleasePrefix channel itself, which
+              // does not host packages for every release).
+              const existing = release.assets.find(
+                (asset) => asset.name === r2Asset.name
+              );
+              if (existing && !existing.cdn_url) {
+                existing.cdn_url = r2Asset.cdn_url;
               }
             }
           }

@@ -17,6 +17,21 @@ function rpmVersionFromTag(tag: string) {
   return tag.replace("-", "_");
 }
 
+// R2 channels that carry release packages. The flat release path is written by
+// scripts/release/publish.py in rustfs/rustfs; the packages/release path was
+// written by the release-branch packaging workflow through 1.0.6.
+const R2_PACKAGE_CHANNELS = ["rustfs/release", "rustfs/packages/release"];
+
+// Linux targets whose packages ship on the release channels. The stem must
+// stay in sync with scripts/release/package_versions.sh in rustfs/rustfs,
+// which mirrors the zip naming since 1.0.4.
+const R2_PACKAGE_LINUX_TARGETS = [
+  { arch: "x86_64", libc: "gnu" },
+  { arch: "aarch64", libc: "gnu" },
+  { arch: "x86_64", libc: "musl" },
+  { arch: "aarch64", libc: "musl" },
+];
+
 function normalizePathSegments(parts: (string | undefined)[]): string[] {
   return parts
     .filter((part): part is string => Boolean(part && part.trim().length > 0))
@@ -96,11 +111,7 @@ async function mapWithConcurrency<T>(
   );
 }
 
-export function candidateR2PackagePaths(tag: string): {
-  name: string;
-  relativePath: string;
-  url: string;
-}[] {
+function legacyCandidateR2PackagePaths(tag: string) {
   const debVersion = debVersionFromTag(tag);
   const rpmVersion = rpmVersionFromTag(tag);
   const names = [
@@ -118,6 +129,30 @@ export function candidateR2PackagePaths(tag: string): {
       url: publicCdnUrl(relativePath),
     };
   });
+}
+
+function modernCandidateR2PackagePaths(tag: string) {
+  return R2_PACKAGE_CHANNELS.flatMap((channel) =>
+    R2_PACKAGE_LINUX_TARGETS.flatMap(({ arch, libc }) => {
+      const stem = `rustfs-linux-${arch}-${libc}-v${tag}`;
+      return [
+        { name: `${stem}.deb`, relativePath: `${channel}/${stem}.deb` },
+        { name: `${stem}.rpm`, relativePath: `${channel}/${stem}.rpm` },
+      ];
+    }),
+  ).map(({ name, relativePath }) => ({
+    name,
+    relativePath,
+    url: publicCdnUrl(relativePath),
+  }));
+}
+
+export function candidateR2PackagePaths(tag: string) {
+  // Legacy metadata naming existed only before the shared zip/package stem;
+  // both sets are probed so every published era keeps its CDN link. Duplicate
+  // names cannot appear across eras, and the asset merge in the release
+  // generator dedupes by name anyway.
+  return [...legacyCandidateR2PackagePaths(tag), ...modernCandidateR2PackagePaths(tag)];
 }
 
 export function candidateR2PackageUrls(tag: string): { name: string; url: string }[] {
