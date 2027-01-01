@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "next build && pnpm run report:releases -- --write out/release-versions.json",
+    "build": "next build && tsx scripts/check-download-pages.ts && pnpm run report:releases -- --write out/release-versions.json",
     "report:releases": "tsx scripts/report-release-versions.ts",
     "sync:releases": "tsx scripts/generate-releases.ts",
     "start": "next start",

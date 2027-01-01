@@ -2,6 +2,7 @@ import ProjectHero from "@/components/projects/project-hero";
 import InstallationGuideBanner from "@/components/projects/installation-guide-banner";
 import ReleasesSection from "@/components/projects/releases-section";
 import PageBackground from "@/components/page-background";
+import { downloadMetadata } from "@/lib/download-metadata";
 import { projects } from "@/projects.config";
 import { fetchReleases } from "@/scripts/generate-releases";
 import { Release } from "@/types";
@@ -17,11 +18,16 @@ export async function generateStaticParams() {
   }));
 }
 
-export default async function ProjectPage({
-  params,
-}: {
-  params: Promise<{ repo: string }>;
-}) {
+type ProjectPageProps = { params: Promise<{ repo: string }> };
+
+export async function generateMetadata({ params }: ProjectPageProps) {
+  const { repo } = await params;
+  const project = projects.find((item) => item.repo === repo);
+  if (!project) notFound();
+  return downloadMetadata(project);
+}
+
+export default async function ProjectPage({ params }: ProjectPageProps) {
   const { repo } = await params;
 
   // 查找项目信息
@@ -49,7 +55,7 @@ export default async function ProjectPage({
       <div className="mx-auto flex max-w-5xl flex-col px-6 pb-16 pt-10">
         <div className="grid grid-cols-12 gap-px border border-border/60 bg-border/60">
           <ProjectHero project={project} releasesCount={releases.length} />
-          <InstallationGuideBanner />
+          <InstallationGuideBanner guide={project.guide} />
           <ReleasesSection project={project} releases={releases} />
         </div>
       </div>

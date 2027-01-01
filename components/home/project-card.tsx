@@ -6,7 +6,7 @@ import Link from "next/link";
 export default function ProjectCard({ project }: { project: Project }) {
   return (
     <Link
-      href={`/${project.repo}`}
+      href={`/${project.repo}/`}
       className="group col-span-12 flex h-full flex-col bg-background/80 p-6 backdrop-blur transition hover:bg-background/90 md:col-span-6 lg:col-span-4"
     >
       <div className="flex items-center justify-between">

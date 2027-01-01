@@ -2,6 +2,9 @@ import HomeHero from "@/components/home/hero";
 import ProjectsSection from "@/components/home/projects-section";
 import PageBackground from "@/components/page-background";
 import { projects } from "@/projects.config";
+import { downloadMetadata } from "@/lib/download-metadata";
+
+export const metadata = downloadMetadata();
 
 export default function HomePage() {
   return (
