@@ -27,7 +27,7 @@ const navigationSections = [
       },
       {
         title: "High Availability & Scale",
-        href: "/product/high-availability-scale",
+        href: "/product/data-resilience",
         description: "Distributed topology, Erasure Coding, pool orchestration, and self-healing.",
       },
       {
@@ -52,7 +52,7 @@ const navigationSections = [
       },
       {
         title: "Documentation",
-        href: "/docs",
+        href: "https://docs.rustfs.com/en",
         description: "Deploy, configure, and manage RustFS from quickstarts to API references.",
       },
       {
@@ -71,7 +71,7 @@ const navigationLinks = [
 ] as const;
 
 function websiteUrl(path: string) {
-  return `${RUSTFS_WEBSITE_URL}${path}`;
+  return path.startsWith("/") ? `${RUSTFS_WEBSITE_URL}${path}/` : path;
 }
 
 export function SiteNavigation() {

@@ -8,6 +8,7 @@ import {
 } from "@/components/site-navigation";
 import { ThemeProvider } from "@/components/theme-provider";
 import ThemeToggle from "@/components/theme-toggle";
+import { downloadOrigin } from "@/lib/download-metadata";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -21,13 +22,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "RustFS - High-Performance Distributed Storage System",
-  description:
-    "RustFS is a high-performance distributed storage system built with Rust, S3 protocol compatible",
-  keywords:
-    "RustFS, distributed storage, cloud storage, S3 compatible, high performance, open source, MinIO alternative",
   authors: [{ name: "RustFS Team" }],
-  metadataBase: new URL("https://rustfs.com"),
+  metadataBase: new URL(downloadOrigin),
   robots: {
     index: true,
     follow: true,
@@ -50,23 +46,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <meta key="twitter:card" name="twitter:card" content="summary_large_image" />
-        <meta name="author" content="RustFS" />
-        <meta name="robots" content="index, follow" />
-        <meta name="googlebot" content="index, follow" />
-        <meta name="bingbot" content="index, follow" />
-        <meta name="yandexbot" content="index, follow" />
-        <meta key="twitter:site" name="twitter:site" content="@rustfs" />
-        <meta key="twitter:creator" name="twitter:creator" content="@rustfs" />
-        <meta key="og:type" property="og:type" content="article" />
         <meta name="baidu-site-verification" content="codeva-TTcVEynElc" />
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-        <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-        <link rel="manifest" href="/site.webmanifest" />
-        <link rel="alternate" hrefLang="zh-CN" href="https://rustfs.com.cn" />
-        <link rel="alternate" hrefLang="en-US" href="https://rustfs.com" />
-        <link rel="alternate" hrefLang="x-default" href="https://rustfs.com" />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} min-h-screen bg-background text-foreground antialiased`}
