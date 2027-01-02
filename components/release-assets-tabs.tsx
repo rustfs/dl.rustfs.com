@@ -21,7 +21,7 @@ function isBinaryAsset(asset: ReleaseAsset) {
   );
 }
 
-function AssetRow({ asset }: { asset: ReleaseAsset }) {
+function AssetRow({ asset, repo }: { asset: ReleaseAsset; repo: string }) {
   const cdnUrl = asset.cdn_url ?? null;
   const githubUrl =
     asset.browser_download_url && asset.browser_download_url !== cdnUrl
@@ -29,11 +29,23 @@ function AssetRow({ asset }: { asset: ReleaseAsset }) {
       : null;
   const primaryUrl = cdnUrl ?? githubUrl ?? asset.browser_download_url;
 
+  function trackDownload() {
+    const product = repo === "rustfs" ? "server" : repo;
+    if (product !== "server" && product !== "cli" && product !== "console") return;
+    // Count package links only. Never include filenames, URLs, or query parameters.
+    if (!asset.name.startsWith("rustfs")) return;
+    const type = (["zip", "tar.gz", "deb", "rpm"] as const).find((ext) =>
+      asset.name.endsWith(`.${ext}`)
+    );
+    if (type) window.RustFSAnalytics?.track("artifact_click", { product, artifact_type: type });
+  }
+
   return (
     <div className="flex flex-col gap-3 py-3 md:flex-row md:items-center md:justify-between">
       <div className="flex flex-wrap items-center gap-3">
         <a
           href={primaryUrl}
+          onClick={trackDownload}
           target="_blank"
           rel="noreferrer"
           className="flex items-center gap-2 font-mono text-sm text-foreground hover:underline"
@@ -51,7 +63,7 @@ function AssetRow({ asset }: { asset: ReleaseAsset }) {
       <div className="flex flex-wrap gap-2">
         {cdnUrl && !githubUrl ? (
           <Button asChild size="sm" variant="outline" className="gap-2">
-            <a href={cdnUrl}>
+            <a href={cdnUrl} onClick={trackDownload}>
               <Download className="h-4 w-4" />
               Download
             </a>
@@ -60,7 +72,7 @@ function AssetRow({ asset }: { asset: ReleaseAsset }) {
           <>
             {cdnUrl ? (
               <Button asChild size="sm" variant="outline" className="gap-2">
-                <a href={cdnUrl}>
+                <a href={cdnUrl} onClick={trackDownload}>
                   <Download className="h-4 w-4" />
                   CDN
                 </a>
@@ -68,7 +80,7 @@ function AssetRow({ asset }: { asset: ReleaseAsset }) {
             ) : null}
             {githubUrl ? (
               <Button asChild size="sm" variant="outline" className="gap-2">
-                <a href={githubUrl}>
+                <a href={githubUrl} onClick={trackDownload}>
                   <Download className="h-4 w-4" />
                   GitHub
                 </a>
@@ -83,7 +95,9 @@ function AssetRow({ asset }: { asset: ReleaseAsset }) {
 
 export default function ReleaseAssetsTabs({
   release,
+  repo,
 }: {
+  repo: string;
   cdnReleasePrefix?: string;
   cdnReleaseIncludeTag?: boolean;
   release: Release;
@@ -156,7 +170,7 @@ export default function ReleaseAssetsTabs({
 
       <div className="divide-y divide-border/60">
         {activeTab.assets.map((asset, index) => (
-          <AssetRow key={`${asset.name}-${index}`} asset={asset} />
+          <AssetRow key={`${asset.name}-${index}`} asset={asset} repo={repo} />
         ))}
       </div>
     </div>

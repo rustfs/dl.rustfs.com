@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 
+import { SiteAnalytics } from "@/components/site-analytics";
 import {
   MobileSiteNavigation,
   SiteNavigation,
@@ -102,6 +103,7 @@ export default function RootLayout({
           </header>
           <main>{children}</main>
         </ThemeProvider>
+        <SiteAnalytics />
       </body>
     </html>
   );

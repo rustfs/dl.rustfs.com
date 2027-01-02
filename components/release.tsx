@@ -79,6 +79,7 @@ export default function ReleaseCard(props: {
 
         {release.assets.length > 0 ? (
           <ReleaseAssetsTabs
+            repo={project.repo}
             cdnReleasePrefix={project.cdnReleasePrefix}
             cdnReleaseIncludeTag={project.cdnReleaseIncludeTag}
             release={release}
