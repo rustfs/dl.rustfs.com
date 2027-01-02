@@ -25,7 +25,7 @@ GitHub Actions):
      and `rustfs/cli`
 
 Repository code cannot inject this Cloudflare dashboard secret. Maintainers
-must add it in the Cloudflare UI. The hourly GitHub Actions workflow already
+must add it in the Cloudflare UI. The scheduled GitHub Actions workflow already
 sets `GH_TOKEN` / `GITHUB_TOKEN`; that path is separate from the Cloudflare
 build environment.
 
@@ -35,7 +35,7 @@ committed snapshots in `fallback/releases/`, and continues with a loud
 warning instead of failing `next build`. Those snapshots can be stale; set
 the Cloudflare secret so production builds fetch live releases.
 
-The hourly GitHub Actions workflow compares the latest releases from
+The daily GitHub Actions workflow compares the latest releases from
 `rustfs/rustfs`, `rustfs/cli`, and `rustfs/console` with the deployed
 `release-versions.json`. When a version changes, it calls a Cloudflare Deploy
 Hook so Cloudflare rebuilds the site from the current `main` branch.
@@ -59,19 +59,44 @@ binding = "R2_DOWNLOAD_BUCKET"
 bucket_name = "dl-rustfs"
 ```
 
-Deploy the Worker with Wrangler from this repository:
+The public download host uses this Worker at `r2-origin.rustfs.com`. Keep
+the static catalog and the Worker in the same deployment. To check the
+production bundle locally, run
 
 ```bash
-pnpm dlx wrangler deploy
+pnpm build
+pnpm dlx wrangler deploy --dry-run --assets ./out
 ```
 
-After deployment, verify the custom domain route:
+The connected build deploys on push to `main`. After deployment, verify
+the same versioned object at both the origin and the public CDN.
 
 ```bash
-curl -I https://dl.rustfs.com/artifacts/rustfs/release/rustfs-macos-x86_64-v1.0.0-beta.8.zip
+curl -I https://r2-origin.rustfs.com/artifacts/rustfs/release/rustfs-linux-x86_64-gnu-v1.1.0.zip
+curl -I https://dl.rustfs.com/artifacts/rustfs/release/rustfs-linux-x86_64-gnu-v1.1.0.zip
 ```
 
-The expected result is `200 OK`. If the public R2 URL works but this URL returns `404`, check the Worker logs for the requested object key. The Worker maps `/artifacts/...` directly to the R2 key `artifacts/...`.
+Expect `200 OK` and the same size and ETag. Versioned objects retain
+their bucket metadata and byte-range support.
+
+### Legacy links and caching
+
+- Server `*-latest.zip` requests still stream the corresponding R2 object,
+  including range requests. A stale immutable cache directive on an object
+  cannot override the no-store policy for a moving alias.
+- `/artifacts/console/rustfs-console-latest.zip` temporarily redirects to
+  the official ZIP for the first stable Console release in the build catalog.
+  The build verifies the release asset name, upload status, size and exact
+  GitHub URL. Wrangler runs `pnpm run prepare:worker` before bundling and
+  can use the committed release snapshot when local data is absent.
+- `/artifacts/rustfs-cli/rustfs-cli-latest.zip` was a generic download
+  button. It temporarily redirects to the official CLI release selector.
+  Linux and macOS use tar archives, while Windows uses a platform-specific
+  ZIP. Scripts should pin the exact platform and release asset.
+- Keep catalog HTML, `release-versions.json` and moving aliases out of
+  shared caches. Existing downstream entries may require a one-time purge
+  by exact URL. Confirm ordinary GET and HEAD responses without a query
+  string on both hosts. Leave immutable versioned downloads cached.
 
 ## Getting Started
 
