@@ -53,5 +53,10 @@
     "tailwindcss": "^4",
     "tsx": "^4.19.3",
     "typescript": "^5"
+  },
+  "pnpm": {
+    "overrides": {
+      "@tailwindcss/typography>postcss-selector-parser@6.0.10": "^6.1.6"
+    }
   }
 }
