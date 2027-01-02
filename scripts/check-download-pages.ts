@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Release } from "../types";
 import { projects } from "../projects.config";
 import { downloadOrigin, downloadUrl } from "../lib/download-metadata";
 
@@ -31,4 +32,46 @@ for (const project of [undefined, ...projects]) {
     assert.ok(html.includes(`href="${project.guide.url}"`), `Missing guide for ${url}`);
   }
 }
-console.log(`Checked metadata and installation links on ${urls.length} download pages.`);
+
+// The CLI has platform-specific packages but no generic latest ZIP.
+const cli = read("cli/index.html");
+const [latest]: Release[] = JSON.parse(readFileSync(join("data", "cli", "releases.json"), "utf8"));
+function latestLink(html: string) {
+  const start = html.indexOf("<h1");
+  const hero = html.slice(start, html.indexOf("</section>", start));
+  const link = [...hero.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)]
+    .find(([, , content]) => content.endsWith("Latest Version"));
+  return link?.[1].match(/href="([^"]+)"/)?.[1];
+}
+assert.equal(latestLink(cli), latest?.html_url || "https://github.com/rustfs/cli/releases");
+assert.ok(!cli.includes("rustfs-cli-latest.zip"), "Broken CLI archive URL in exported HTML");
+for (const asset of latest?.assets ?? []) {
+  if (asset.cdn_url && /\.(?:tar\.gz|zip)$/.test(asset.name)) {
+    assert.ok(cli.includes(`href="${asset.cdn_url}"`), `Missing CLI archive: ${asset.name}`);
+  }
+}
+assert.equal(latestLink(read("console/index.html")), `${downloadOrigin}/artifacts/console/rustfs-console-latest.zip`);
+
+// Only HTML documents and their clean URL aliases should get no-transform.
+const routes = new Set(["/404.html"]);
+for (const path of [...urls.map((url) => new URL(url).pathname), "/404/", "/_not-found/"]) {
+  routes.add(path);
+  if (path !== "/") routes.add(path.slice(0, -1));
+  routes.add(`${path}index.html`);
+}
+for (const route of routes) {
+  if (route.endsWith(".html")) {
+    const html = read(route);
+    assert.ok(!/static\.cloudflareinsights\.com\/beacon\.min\.js|data-cf-beacon=/i.test(html), route);
+  }
+}
+const headers = read("_headers").trim().split(/\r?\n\s*\r?\n/);
+for (const block of headers) {
+  const [path, ...rules] = block.split(/\r?\n/);
+  assert.ok(routes.delete(path), `Unexpected or duplicate cache rule: ${path}`);
+  assert.deepEqual(rules.map((rule) => rule.trim()), [
+    "Cache-Control: public, max-age=0, must-revalidate, no-transform",
+  ], path);
+}
+assert.equal(routes.size, 0, `Missing HTML cache rules: ${[...routes].join(", ")}`);
+console.log(`Checked ${urls.length} catalog pages, latest release links and ${headers.length} HTML cache rules.`);

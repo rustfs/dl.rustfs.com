@@ -54,7 +54,11 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
     <PageBackground className="relative">
       <div className="mx-auto flex max-w-5xl flex-col px-6 pb-16 pt-10">
         <div className="grid grid-cols-12 gap-px border border-border/60 bg-border/60">
-          <ProjectHero project={project} releasesCount={releases.length} />
+          <ProjectHero
+            project={project}
+            releasesCount={releases.length}
+            latestReleaseUrl={releases[0]?.html_url}
+          />
           <InstallationGuideBanner guide={project.guide} />
           <ReleasesSection project={project} releases={releases} />
         </div>
