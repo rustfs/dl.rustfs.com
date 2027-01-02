@@ -78,7 +78,14 @@ for (const route of routes) {
   if (route.endsWith(".html")) {
     const html = read(route);
     assert.ok(!/static\.cloudflareinsights\.com\/beacon\.min\.js|data-cf-beacon=/i.test(html), route);
+    const scripts = [...html.matchAll(/<script\b[^>]*src="\/(posthog(?:-consent)?\.js)"[^>]*>/g)];
+    assert.deepEqual(scripts.map((match) => match[1]), ["posthog.js", "posthog-consent.js"], route);
+    assert.ok(scripts.every(([tag]) => /\bdefer\b/.test(tag) && !/\basync\b/.test(tag)), route);
+    assert.match(html, /<link\b[^>]*href="\/posthog-consent\.css"/, route);
   }
+}
+for (const asset of ["posthog.js", "posthog-consent.js", "posthog-consent.css"]) {
+  assert.equal(read(asset), readFileSync(join("public", asset), "utf8"), asset);
 }
 const headers = read("_headers").trim().split(/\r?\n\s*\r?\n/);
 for (const block of headers) {
