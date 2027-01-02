@@ -67,8 +67,8 @@ for (const { repo } of projects) {
   if (releases.length) assert.ok(html.includes(">Latest in catalog<"), `Missing catalog badge on ${repo}`);
 }
 
-// Only HTML documents and their clean URL aliases should get no-transform.
-const routes = new Set(["/404.html"]);
+// Keep changing catalog documents and the build manifest out of shared caches.
+const routes = new Set(["/404.html", "/release-versions.json"]);
 for (const path of [...urls.map((url) => new URL(url).pathname), "/404/", "/_not-found/"]) {
   routes.add(path);
   if (path !== "/") routes.add(path.slice(0, -1));
@@ -85,8 +85,9 @@ for (const block of headers) {
   const [path, ...rules] = block.split(/\r?\n/);
   assert.ok(routes.delete(path), `Unexpected or duplicate cache rule: ${path}`);
   assert.deepEqual(rules.map((rule) => rule.trim()), [
-    "Cache-Control: public, max-age=0, must-revalidate, no-transform",
+    "Cache-Control: no-store, no-transform",
+    "CDN-Cache-Control: no-store, no-transform",
   ], path);
 }
-assert.equal(routes.size, 0, `Missing HTML cache rules: ${[...routes].join(", ")}`);
-console.log(`Checked ${urls.length} catalog pages, latest release links and ${headers.length} HTML cache rules.`);
+assert.equal(routes.size, 0, `Missing catalog cache rules: ${[...routes].join(", ")}`);
+console.log(`Checked ${urls.length} catalog pages, latest release links and ${headers.length} catalog cache rules.`);

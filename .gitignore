@@ -18,6 +18,7 @@
 /out/
 
 /data/
+/worker/console-zip.js
 
 # production
 /build

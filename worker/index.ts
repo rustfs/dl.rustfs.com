@@ -1,3 +1,25 @@
+import { consoleZip } from './console-zip.js';
+
+// The old CLI link never identified a platform. Only the Windows package
+// is a ZIP, so let visitors choose from the release instead of guessing.
+const cliLatest = 'https://github.com/rustfs/cli/releases/latest';
+const mutableCache = 'no-store, no-transform';
+const mutableHeaders = {
+  'cache-control': mutableCache,
+  'cdn-cache-control': mutableCache,
+};
+
+function isMutable(key: string) {
+  return /(^|[/-])latest(\.|$)/i.test(key);
+}
+
+function temporaryDownload(location: string) {
+  return new Response(null, {
+    status: 302,
+    headers: { location, ...mutableHeaders },
+  });
+}
+
 type R2HttpMetadata = {
   contentType?: string;
   contentLanguage?: string;
@@ -47,13 +69,6 @@ function objectKeyFromRequest(url: URL) {
   } catch {
     return path;
   }
-}
-
-function defaultCacheControl(key: string) {
-  if (/(^|[/-])latest(\.|$)/i.test(key)) {
-    return 'public, max-age=300, must-revalidate';
-  }
-  return 'public, max-age=31536000, immutable';
 }
 
 function resolveByteRange(
@@ -117,15 +132,26 @@ function metadataHeaders(object: R2Object, key: string, partialRange?: { start: 
     headers.set('content-length', object.size.toString());
   }
 
-  if (!headers.has('cache-control')) {
-    headers.set('cache-control', defaultCacheControl(key));
+  // Mutable objects may carry old immutable R2 metadata. Versioned objects
+  // keep their existing cache behavior, including explicit bucket metadata.
+  if (isMutable(key)) {
+    headers.delete('expires');
+    for (const [name, value] of Object.entries(mutableHeaders)) {
+      headers.set(name, value);
+    }
+  } else if (!headers.has('cache-control')) {
+    headers.set('cache-control', 'public, max-age=31536000, immutable');
   }
 
   return headers;
 }
 
-function notFound() {
-  return new Response('Not found', { status: 404 });
+function notFound(key = '') {
+  // A moving alias can be briefly absent while a release is published.
+  return new Response('Not found', {
+    status: 404,
+    headers: isMutable(key) ? mutableHeaders : undefined,
+  });
 }
 
 const worker = {
@@ -145,23 +171,25 @@ const worker = {
       return notFound();
     }
 
+    const key = objectKeyFromRequest(url);
+    if (key === 'artifacts/rustfs-cli/rustfs-cli-latest.zip') {
+      return temporaryDownload(cliLatest);
+    }
+    if (key === 'artifacts/console/rustfs-console-latest.zip') {
+      return temporaryDownload(consoleZip);
+    }
+
     const bucket = env.R2_DOWNLOAD_BUCKET;
 
     if (!bucket) {
       return new Response('R2_DOWNLOAD_BUCKET binding is missing', { status: 500 });
     }
 
-    const key = objectKeyFromRequest(url);
-
-    if (!key || key === 'artifacts') {
-      return notFound();
-    }
-
     if (request.method === 'HEAD') {
       const object = await bucket.head(key);
 
       if (!object) {
-        return notFound();
+        return notFound(key);
       }
 
       return new Response(null, {
@@ -176,7 +204,7 @@ const worker = {
     );
 
     if (!object) {
-      return notFound();
+      return notFound(key);
     }
 
     const partialRange = hasRangeHeader

@@ -6,6 +6,9 @@ routes = [
   { pattern = "r2-origin.rustfs.com", custom_domain = true }
 ]
 
+[build]
+command = "pnpm run prepare:worker"
+
 [[r2_buckets]]
 binding = "R2_DOWNLOAD_BUCKET"
 bucket_name = "dl-rustfs"
