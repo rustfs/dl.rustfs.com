@@ -33,24 +33,39 @@ for (const project of [undefined, ...projects]) {
   }
 }
 
-// The CLI has platform-specific packages but no generic latest ZIP.
-const cli = read("cli/index.html");
-const [latest]: Release[] = JSON.parse(readFileSync(join("data", "cli", "releases.json"), "utf8"));
-function latestLink(html: string) {
+// Resolve at click time so a stale release snapshot cannot pin the latest link.
+for (const repo of ["console", "cli"]) {
+  const html = read(`${repo}/index.html`);
   const start = html.indexOf("<h1");
   const hero = html.slice(start, html.indexOf("</section>", start));
-  const link = [...hero.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)]
-    .find(([, , content]) => content.endsWith("Latest Version"));
-  return link?.[1].match(/href="([^"]+)"/)?.[1];
+  const latestLinks = [...hero.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)]
+    .filter(([, , content]) => content.endsWith("Latest Version"))
+    .map(([, attributes]) => attributes.match(/href="([^"]+)"/)?.[1]);
+  assert.deepEqual(latestLinks, [`https://github.com/rustfs/${repo}/releases/latest`]);
 }
-assert.equal(latestLink(cli), latest?.html_url || "https://github.com/rustfs/cli/releases");
-assert.ok(!cli.includes("rustfs-cli-latest.zip"), "Broken CLI archive URL in exported HTML");
-for (const asset of latest?.assets ?? []) {
-  if (asset.cdn_url && /\.(?:tar\.gz|zip)$/.test(asset.name)) {
-    assert.ok(cli.includes(`href="${asset.cdn_url}"`), `Missing CLI archive: ${asset.name}`);
+
+// Check the links for every published archive, including older releases that
+// reused the same unversioned filename on the CDN.
+for (const { repo } of projects) {
+  const html = read(`${repo}/index.html`);
+  const hrefs = new Set([...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)].map((match) => match[1]));
+  assert.ok(!/https:\/\/dl\.rustfs\.com\/artifacts\/[^"\s]+-latest\.zip/i.test(html), `Mutable CDN URL on ${repo}`);
+  const releases: Release[] = JSON.parse(readFileSync(join("data", repo, "releases.json"), "utf8"));
+  for (const { tag_name, assets } of releases) {
+    for (const asset of assets) {
+      if (!/\.(?:tar\.gz|zip)$/i.test(asset.name)) continue;
+      if (/-latest\.zip$/i.test(asset.name)) {
+        const prefix = `https://github.com/rustfs/${repo}/releases/download/${tag_name}/`;
+        assert.ok(asset.browser_download_url.startsWith(prefix), `Unversioned release: ${asset.name}`);
+        assert.ok(hrefs.has(asset.browser_download_url), `Missing ${tag_name} release: ${asset.name}`);
+      } else {
+        const href = asset.cdn_url ?? asset.browser_download_url;
+        assert.ok(hrefs.has(href), `Missing ${tag_name} archive: ${asset.name}`);
+      }
+    }
   }
+  if (releases.length) assert.ok(html.includes(">Latest in catalog<"), `Missing catalog badge on ${repo}`);
 }
-assert.equal(latestLink(read("console/index.html")), `${downloadOrigin}/artifacts/console/rustfs-console-latest.zip`);
 
 // Only HTML documents and their clean URL aliases should get no-transform.
 const routes = new Set(["/404.html"]);

@@ -8,7 +8,7 @@ export interface Project {
   cdnReleasePrefix?: string;
   cdnReleaseIncludeTag?: boolean;
   r2PackagesBase?: string;
-  links: { label: string, url: string, icon?: LucideIcon, latestRelease?: boolean }[]
+  links: { label: string, url: string, icon?: LucideIcon }[]
 }
 
 export const projects: Project[] = [
@@ -40,7 +40,7 @@ export const projects: Project[] = [
     cdnReleasePrefix: "console",
     links: [
       { label: "Source", url: "https://github.com/rustfs/console", icon: GithubIcon },
-      { label: "Latest Version", url: "https://dl.rustfs.com/artifacts/console/rustfs-console-latest.zip", icon: PaperclipIcon },
+      { label: "Latest Version", url: "https://github.com/rustfs/console/releases/latest", icon: PaperclipIcon },
     ]
   },
   {
@@ -55,7 +55,7 @@ export const projects: Project[] = [
     cdnReleasePrefix: "rustfs-cli/release",
     links: [
       { label: "Source", url: "https://github.com/rustfs/cli", icon: GithubIcon },
-      { label: "Latest Version", url: "https://github.com/rustfs/cli/releases", latestRelease: true, icon: PaperclipIcon },
+      { label: "Latest Version", url: "https://github.com/rustfs/cli/releases/latest", icon: PaperclipIcon },
     ]
   }
 ]

@@ -33,7 +33,7 @@ export default function ReleaseCard(props: {
                     variant="outline"
                     className="rounded-full border-emerald-200/80 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200"
                   >
-                    Latest
+                    Latest in catalog
                   </Badge>
                 ) : null}
                 {release.prerelease ? (
