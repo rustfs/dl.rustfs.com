@@ -2,14 +2,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Project } from "@/projects.config";
 import { DownloadCloud } from "lucide-react";
-import Link from "next/link";
 
 export default function ProjectHero({
   project,
   releasesCount,
+  latestReleaseUrl,
 }: {
   project: Project;
   releasesCount: number;
+  latestReleaseUrl?: string;
 }) {
   return (
     <section className="col-span-12 bg-background/80 p-8 backdrop-blur">
@@ -45,14 +46,14 @@ export default function ProjectHero({
                   size="sm"
                   className="gap-2"
                 >
-                  <Link
-                    href={link.url}
+                  <a
+                    href={link.latestRelease && latestReleaseUrl ? latestReleaseUrl : link.url}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
                     {Icon ? <Icon className="h-4 w-4" /> : null}
                     {link.label}
-                  </Link>
+                  </a>
                 </Button>
               );
             })}

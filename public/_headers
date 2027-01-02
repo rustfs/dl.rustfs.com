@@ -1,0 +1,53 @@
+/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/rustfs
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/rustfs/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/rustfs/index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/cli
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/cli/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/cli/index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/console
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/console/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/console/index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/404
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/404/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/404/index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/404.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/_not-found
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/_not-found/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/_not-found/index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
