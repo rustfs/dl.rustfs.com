@@ -6,11 +6,9 @@ import { DownloadCloud } from "lucide-react";
 export default function ProjectHero({
   project,
   releasesCount,
-  latestReleaseUrl,
 }: {
   project: Project;
   releasesCount: number;
-  latestReleaseUrl?: string;
 }) {
   return (
     <section className="col-span-12 bg-background/80 p-8 backdrop-blur">
@@ -47,7 +45,7 @@ export default function ProjectHero({
                   className="gap-2"
                 >
                   <a
-                    href={link.latestRelease && latestReleaseUrl ? latestReleaseUrl : link.url}
+                    href={link.url}
                     target="_blank"
                     rel="noopener noreferrer"
                   >

@@ -46,6 +46,13 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
         "utf8"
       )
     );
+    // The flat CDN key is shared across tags. Keep the GitHub URL scoped to
+    // this release, including when rendering from an older local snapshot.
+    for (const release of releases) {
+      for (const asset of release.assets) {
+        if (/-latest\.zip$/i.test(asset.name)) asset.cdn_url = null;
+      }
+    }
   } catch (error) {
     console.error("Failed to load releases data:", error);
   }
@@ -54,11 +61,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
     <PageBackground className="relative">
       <div className="mx-auto flex max-w-5xl flex-col px-6 pb-16 pt-10">
         <div className="grid grid-cols-12 gap-px border border-border/60 bg-border/60">
-          <ProjectHero
-            project={project}
-            releasesCount={releases.length}
-            latestReleaseUrl={releases[0]?.html_url}
-          />
+          <ProjectHero project={project} releasesCount={releases.length} />
           <InstallationGuideBanner guide={project.guide} />
           <ReleasesSection project={project} releases={releases} />
         </div>
