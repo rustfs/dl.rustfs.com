@@ -37,7 +37,9 @@
   }
   function path() {
     const value = location.pathname;
-    if (location.hostname === 'dl.rustfs.com') return /^\/(?:rustfs|cli|console)?\/?$/.test(value) ? value : '/404';
+    if (location.hostname === 'dl.rustfs.com' || location.hostname === 'r2-origin.rustfs.com') {
+      return /^\/(?:rustfs|cli|console)?\/?$/.test(value) ? value : '/404';
+    }
     if (location.hostname === 'design.rustfs.com') return document.querySelector('meta[name="robots"][content*="noindex"]') ? '/404' : value;
     return '/';
   }
