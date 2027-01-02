@@ -5,7 +5,7 @@
   if (typeof window === 'undefined' || window.RustFSPostHog) return;
   const hosts = [
     'rustfs.com', 'www.rustfs.com', 'docs.rustfs.com', 'trust.rustfs.com',
-    'dl.rustfs.com', 'design.rustfs.com', 'charts.rustfs.com', 'operator.rustfs.com',
+    'dl.rustfs.com', 'r2-origin.rustfs.com', 'design.rustfs.com', 'charts.rustfs.com', 'operator.rustfs.com',
   ];
   if (!hosts.includes(window.location?.hostname) || window.location.protocol !== 'https:') return;
 
